@@ -1,0 +1,66 @@
+diff --git a/server/src/repositories/asset.repository.ts b/server/src/repositories/asset.repository.ts
+index 9b885ff..42c4e55 100644
+--- a/server/src/repositories/asset.repository.ts
++++ b/server/src/repositories/asset.repository.ts
+@@ -824,31 +824,16 @@ export class AssetRepository {
+       return Promise.resolve([]);
+     }
+ 
+-    return this._getByChecksumsWithTombstones(userId, checksums);
+-  }
+-
+-  private async _getByChecksumsWithTombstones(userId: string, checksums: Buffer[]) {
+-    const [assetResults, tombstoneResults] = await Promise.all([
+-      this.db
+-        .selectFrom('asset')
+-        .select(['id', 'checksum', 'deletedAt'])
+-        .where('ownerId', '=', asUuid(userId))
+-        .where('checksum', 'in', checksums)
+-        .execute(),
+-      this.db
+-        .selectFrom('asset_duplicate_checksum')
+-        .select(['assetId as id', 'checksum'])
+-        .where('ownerId', '=', asUuid(userId))
+-        .where('checksum', 'in', checksums)
+-        .execute(),
+-    ]);
+-
+-    // Asset-table results take priority over tombstone results
+-    const seen = new Set(assetResults.map((r) => r.checksum.toString('hex')));
+-    return [
+-      ...assetResults,
+-      ...tombstoneResults.filter((r) => !seen.has(r.checksum.toString('hex'))).map((r) => ({ ...r, deletedAt: null })),
+-    ];
++    // PATCH 008 (Penny, Admixture Gallery): the duplicate-checksum
++    // tombstone table no longer vetoes uploads. Only assets actually
++    // in the library count as duplicates; a file that was trashed in
++    // a past duplicate resolution uploads like any other file.
++    return this.db
++      .selectFrom('asset')
++      .select(['id', 'checksum', 'deletedAt'])
++      .where('ownerId', '=', asUuid(userId))
++      .where('checksum', 'in', checksums)
++      .execute();
+   }
+ 
+   @GenerateSql({ params: [DummyValue.UUID, DummyValue.BUFFER] })
+@@ -866,16 +851,9 @@ export class AssetRepository {
+       return asset.id;
+     }
+ 
+-    // Fallback to tombstone table
+-    const tombstone = await this.db
+-      .selectFrom('asset_duplicate_checksum')
+-      .select('assetId')
+-      .where('ownerId', '=', asUuid(ownerId))
+-      .where('checksum', '=', checksum)
+-      .limit(1)
+-      .executeTakeFirst();
+-
+-    return tombstone?.assetId;
++    // PATCH 008 (Penny, Admixture Gallery): no tombstone fallback.
++    // A checksum that is not a live asset is not a duplicate.
++    return undefined;
+   }
+ 
+   findLivePhotoMatch(options: LivePhotoSearchOptions) {

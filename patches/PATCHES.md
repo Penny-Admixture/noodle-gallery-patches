@@ -131,6 +131,8 @@ of the fork's source at that tag with `gh-fetch.py`, not guessed.
   → ••• → "Set as profile picture"). Nothing to patch.
 - **Mobile app logo/theme** — web-side patches cannot reach the mobile
   app. Out of scope, permanently, for this repo.
-- **Server behavior** — no patch touches the gallery-server code. If a
-  future change needs one, it becomes patch 003+ with its own entry
-  here, its own loud failure, and its own re-check list.
+- **Server behavior** — was true until 008: no patch touched the
+  gallery-server code. Patch 008 (tombstone no-veto, above) is the
+  first server-code change, delivered as a compiled-JS overlay in the
+  derived image with its own entry here, its own loud failure, and
+  its own re-check list — the standard this section always required.
