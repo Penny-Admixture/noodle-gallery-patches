@@ -39,6 +39,7 @@ required=(
   assets/1009-collage-logo.svg
   assets/gold-theme.css
   patches/001-outlook-sunset-theme/apply-theme.mjs
+  patches/008-tombstone-no-veto/overlay/asset.repository.js
   Dockerfile
 )
 for f in "${required[@]}"; do
@@ -117,9 +118,11 @@ FLOWER_SHA="$(sha256sum assets/spirograph-flower-mark.svg | cut -d' ' -f1)"
 DARK_SHA="$(sha256sum assets/logo-mark-dark.svg | cut -d' ' -f1)"
 COLLAGE_SHA="$(sha256sum assets/1009-collage-logo.svg | cut -d' ' -f1)"
 CSS_SHA="$(sha256sum assets/outlook-sunset.css | cut -d' ' -f1)"
-docker run --rm --entrypoint /bin/bash \
+OVERLAY_SHA="$(sha256sum patches/008-tombstone-no-veto/overlay/asset.repository.js | cut -d' ' -f1)"
+MSYS_NO_PATHCONV=1 docker run --rm --entrypoint /bin/bash \
   -e FLOWER_SHA="$FLOWER_SHA" -e DARK_SHA="$DARK_SHA" \
   -e COLLAGE_SHA="$COLLAGE_SHA" -e CSS_SHA="$CSS_SHA" \
+  -e OVERLAY_SHA="$OVERLAY_SHA" \
   "$IMAGE" -c '
 set -eu
 check() {
@@ -139,6 +142,7 @@ check /build/www/gallery-logo-stacked-dark.svg "$COLLAGE_SHA"
 check /build/www/gallery-logo-inline-light.svg "$COLLAGE_SHA"
 check /build/www/gallery-logo-inline-dark.svg "$COLLAGE_SHA"
 check /patches/outlook-sunset.css "$CSS_SHA"
+check /usr/src/app/server/dist/repositories/asset.repository.js "$OVERLAY_SHA"
 test -s /patches/apply-theme.mjs
 echo "all patched files verified inside the image"
 '
