@@ -14,6 +14,21 @@ cd "$(dirname "$0")"
 UPSTREAM_TAG="${1:-v5.11.1}"
 IMAGE="noodle-gallery-server-patched:${UPSTREAM_TAG}"
 
+# Python: on Penny's Windows the bare name python3 is the Microsoft
+# Store stub (not on PATH in any useful form), and her real interpreter
+# is the py launcher - so resolve the interpreter explicitly, py first,
+# never a bare PATH lookup (her full-path law).
+if command -v py >/dev/null 2>&1; then
+  PYCMD=(py -3.10)
+elif command -v python3 >/dev/null 2>&1; then
+  PYCMD=(python3)
+elif command -v python >/dev/null 2>&1; then
+  PYCMD=(python)
+else
+  echo "PRE-FLIGHT FAILED: no Python found (tried py -3.10, python3, python)." >&2
+  exit 1
+fi
+
 echo "== noodle-gallery-patches pre-flight =="
 
 # 1. Every file the Dockerfile COPYs must exist and be non-empty.
@@ -35,7 +50,7 @@ done
 echo "ok: all patch inputs present"
 
 # 2. The theme CSS must parse (tinycss2 if available, brace balance else).
-python3 - <<'PYEOF'
+"${PYCMD[@]}" - <<'PYEOF'
 import sys
 css = open('assets/outlook-sunset.css').read()
 try:
@@ -58,7 +73,7 @@ except ImportError:
 PYEOF
 
 # 3. Every SVG must be well-formed XML.
-python3 - <<'PYEOF'
+"${PYCMD[@]}" - <<'PYEOF'
 import glob, sys
 import xml.etree.ElementTree as ET
 for path in sorted(glob.glob('assets/*.svg')):
