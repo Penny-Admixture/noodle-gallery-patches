@@ -448,40 +448,31 @@ let AssetRepository = class AssetRepository {
         return this._getByChecksumsWithTombstones(userId, checksums);
     }
     async _getByChecksumsWithTombstones(userId, checksums) {
-        // PATCH 008 (noodle-gallery-patches): the duplicate-checksum
-        // tombstone table is no longer consulted on this path. Only
-        // live assets count as duplicates, so a file whose earlier
-        // copy was trashed in a duplicate cleanup can be uploaded
-        // again. See patches/008-tombstone-no-veto/README.md.
-        // (PATCH 009 tried removing this live check too; it was
-        // reverted the same day - see the 009 README for why.)
-        return this.db
-            .selectFrom('asset')
-            .select(['id', 'checksum', 'deletedAt'])
-            .where('ownerId', '=', asUuid(userId))
-            .where('checksum', 'in', checksums)
-            .execute();
+        // PATCH 008 + PATCH 009 (noodle-gallery-patches): the bulk
+        // upload check always reports "no duplicates", so every file
+        // uploads. PATCH 008 removed the tombstone table from this
+        // path; PATCH 009 removes the live-asset check too. This is
+        // only safe because the gallery-sql-patcher service drops
+        // the database's unique checksum index
+        // (UQ_assets_owner_checksum) before the server starts - the
+        // two halves of 009 ship together or not at all. Duplicate
+        // review is a later, ask-first step in the Duplicates
+        // utility, never an upload gate. See
+        // patches/009-upload-never-refuses/README.md.
+        return [];
     }
     async getUploadAssetIdByChecksum(ownerId, checksum) {
-        const asset = await this.db
-            .selectFrom('asset')
-            .select('id')
-            .where('ownerId', '=', asUuid(ownerId))
-            .where('checksum', '=', checksum)
-            .where('libraryId', 'is', null)
-            .limit(1)
-            .executeTakeFirst();
-        if (asset) {
-            return asset.id;
-        }
-        // PATCH 008 (noodle-gallery-patches): no tombstone fallback.
-        // A checksum whose only record is a trashed duplicate no
-        // longer vetoes a fresh upload; the upload proceeds as new.
-        // This function must keep returning the live id when one
-        // exists: the upload flow's checksum-constraint recovery
-        // path calls it after the database rejects a duplicate
-        // insert, and treats "no id found" as a server error
-        // (that is what patch 009 broke - see the 009 README).
+        // PATCH 008 + PATCH 009 (noodle-gallery-patches): always
+        // undefined. 008 removed the tombstone fallback; 009 removes
+        // the live-asset answer too, so no existing asset claims an
+        // upload and a re-upload creates a second copy instead of
+        // being short-circuited as a duplicate. Safe only with
+        // UQ_assets_owner_checksum dropped by the
+        // gallery-sql-patcher (009's other half): with that unique
+        // index present, the upload flow's constraint-recovery path
+        // needs this lookup to find the existing asset, and an
+        // always-undefined answer becomes a 500 - exactly what the
+        // first 009 attempt did before the index drop shipped.
         return undefined;
     }
     findLivePhotoMatch(options) {

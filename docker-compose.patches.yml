@@ -11,11 +11,20 @@
 #   2. gallery-patcher is a one-shot service: once the server is healthy
 #      it applies Patch 001 (the Outlook Sunset theme) through the API,
 #      verifies the result, and exits. Idempotent — safe on every up.
+#   3. gallery-sql-patcher is a one-shot service for Patch 009: it drops
+#      the database's unique checksum index (UQ_assets_owner_checksum,
+#      the one-copy rule) and ensures a plain lookup index exists, then
+#      verifies the end state and exits. Idempotent — safe on every up,
+#      and it re-applies after a database restore. immich-server is
+#      gated on it below (depends_on: service_completed_successfully),
+#      because patch 009's server half is only safe once the index is
+#      gone — the two halves ship together or not at all.
 #
 # One-time setup: create an API key on an admin account
 # (Administration -> API Keys) and add this line to the .env file:
 #   GALLERY_ADMIN_API_KEY=<the key>
-# Without it the patcher exits with an error that says exactly that.
+# Without it the theme patcher exits with an error that says exactly
+# that. The SQL patcher uses the DB_* values already in the same .env.
 #
 # The version tag below must match the tag build.sh built. When you bump
 # the upstream version, change it in both places (see README.md).
@@ -23,6 +32,9 @@
 services:
   immich-server:
     image: noodle-gallery-server-patched:v5.11.1
+    depends_on:
+      gallery-sql-patcher:
+        condition: service_completed_successfully
 
   gallery-patcher:
     image: noodle-gallery-server-patched:v5.11.1
@@ -33,5 +45,20 @@ services:
       GALLERY_ADMIN_API_KEY: ${GALLERY_ADMIN_API_KEY:-}
     depends_on:
       immich-server:
+        condition: service_healthy
+    restart: "no"
+
+  gallery-sql-patcher:
+    image: noodle-gallery-server-patched:v5.11.1
+    container_name: gallery_sql_patcher
+    command: ["node", "/patches/apply-gallery-sql.mjs"]
+    environment:
+      DB_HOSTNAME: ${DB_HOSTNAME:-database}
+      DB_PORT: ${DB_PORT:-5432}
+      DB_USERNAME: ${DB_USERNAME:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-}
+      DB_DATABASE_NAME: ${DB_DATABASE_NAME:-immich}
+    depends_on:
+      database:
         condition: service_healthy
     restart: "no"

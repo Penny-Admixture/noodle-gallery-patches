@@ -1,3 +1,13 @@
+> **STATUS: IMPLEMENTED in final form, 2026-12-02** — Penny
+> approved the change after the constraint audit
+> (CONSTRAINT-AUDIT.md, same folder): the unique index
+> UQ_assets_owner_checksum is dropped by the gallery-sql-patcher
+> one-shot service and replaced with a plain lookup index, AND the
+> repository edits below are live in the overlay. The two halves
+> ship together, with immich-server gated on the SQL patcher at
+> compose time. The revert notice under this one is the history of
+> the first attempt (server half alone), kept for the record.
+
 # 009 — Upload never refuses (Penny, 2026-12-02)
 
 > **REVERTED 2026-12-02, hours after shipping.** On Penny's PC,

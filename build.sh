@@ -40,6 +40,7 @@ required=(
   assets/gold-theme.css
   patches/001-outlook-sunset-theme/apply-theme.mjs
   patches/008-tombstone-no-veto/overlay/asset.repository.js
+  patches/009-upload-never-refuses/apply-gallery-sql.mjs
   Dockerfile
 )
 for f in "${required[@]}"; do

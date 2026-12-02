@@ -125,46 +125,57 @@ of the fork's source at that tag with `gh-fetch.py`, not guessed.
 
 ---
 
-## 009 — Upload never refuses — REVERTED 2026-12-02 (see below)
+## 009 — Upload never refuses (Penny, 2026-12-02)
 
-- **REVERTED, 2026-12-02, hours after shipping.** On Penny's PC every
-  upload of a file already in the library failed with "Error: unable
-  to upload file". Root cause, found in the fork's compiled upload
-  flow: the `asset` table has a DATABASE-level unique constraint on
-  checksums, so a second copy cannot be inserted no matter what the
-  repository returns. The upload flow catches that constraint error
-  and calls `getUploadAssetIdByChecksum` to locate the existing asset
-  and report a graceful DUPLICATE; 009 made that lookup always
-  return undefined, so the recovery path concluded a server error
-  and threw a 500. The repository layer cannot deliver
-  upload-it-twice on its own — the constraint itself has to go,
-  which is a schema change (bigger surgery, Penny's call, not yet
-  scheduled). The overlay is back to 008 semantics.
-- **What it tried:** uploads are never refused as duplicates — not for
+- **What:** uploads are never refused as duplicates — not for
   tombstoned files (008) and not for live ones either. Every upload
   creates its own asset, even a byte-identical copy of a file already
   in the library. Penny's ruling: sometimes she wants a file twice,
   and a second copy is a backup against file damage, not an error.
-  Duplicate review becomes a later, separate, ask-first step (the
+  Duplicate review is a later, separate, ask-first step (the
   Duplicates utility), never a gate at upload time.
-- **Touches upstream files:** the same compiled file as 008 —
-  `/usr/src/app/server/dist/repositories/asset.repository.js` inside
-  the gallery-server image. The overlay in
-  `patches/008-tombstone-no-veto/overlay/` carries 008 and 009
-  together: `getByChecksums` (via `_getByChecksumsWithTombstones`)
-  returns an empty list, and `getUploadAssetIdByChecksum` returns
-  undefined unconditionally. Verified by caller search: both
-  functions are used ONLY by the upload path
-  (`middleware/asset-upload.interceptor.js`,
-  `services/asset-media.service.js`) — nothing else depends on them.
-- **Delivery:** same compiled-JS overlay as 008; the Dockerfile guard
-  now also requires the `PATCH 009` marker in the placed file.
-- **Costs, stated plainly:** a true duplicate now takes real disk
-  space (its own stored copy and thumbnails). Both copies live on the
-  same drive, so this protects against a file going bad, not against
-  the drive itself dying.
-- **Brittleness:** same as 008 — version-exact for v5.11.1; regenerate
-  the overlay on a version bump (procedure in entry 008).
+- **Two halves, ship together or not at all:**
+  1. **Database:** the unique index `UQ_assets_owner_checksum` on
+     `assets ("ownerId", "checksum") WHERE "libraryId" IS NULL` —
+     the one-copy rule — is dropped and replaced by a plain
+     non-unique index `IDX_assets_owner_checksum` (same columns and
+     condition) so checksum lookups stay fast. Dropping an index
+     changes no rows. Delivered by the `gallery-sql-patcher`
+     one-shot compose service
+     (`patches/009-upload-never-refuses/apply-gallery-sql.mjs`):
+     idempotent, checks `pg_indexes` first, verifies the end state,
+     fails loudly otherwise, re-applies after a database restore.
+     `immich-server` is gated on it
+     (`service_completed_successfully`) so the index is always gone
+     before the server takes an upload.
+  2. **Server code:** the compiled-JS overlay (same file as 008,
+     `patches/008-tombstone-no-veto/overlay/asset.repository.js`)
+     makes `getByChecksums` return an empty list and
+     `getUploadAssetIdByChecksum` return undefined unconditionally.
+- **Why both halves:** the first 009 attempt shipped the server half
+  alone and every already-in-library upload 500'd — the upload flow
+  catches the unique-index violation and needs the repository lookup
+  to report a graceful duplicate. With the index gone that recovery
+  path never fires and the lookups can safely say "no duplicate"
+  forever. Full story: `patches/009-upload-never-refuses/README.md`;
+  full audit: `patches/009-upload-never-refuses/CONSTRAINT-AUDIT.md`.
+- **Verified by the audit:** the constraint's only load-bearing
+  dependent is that upload recovery path; storage is per-asset
+  (fresh random filename per upload, per-asset thumbnails), so two
+  copies are fully independent files — deleting one cannot break
+  the other; the Duplicates utility does not group by checksum, so
+  two live copies simply appear in its review queue unchanged.
+- **Standing costs:** a true duplicate takes real disk space (its
+  own copy + thumbnails); both copies live on the same drive, so
+  this protects against a file going bad, not the drive dying; the
+  server logs a schema-drift warning at startup (the index it
+  expects is gone — harmless, warn-only); any future version bump
+  must be hand-checked for `UQ_assets_owner_checksum` before it
+  runs, because a migration recreating it would fail over duplicate
+  data. The fork stays pinned at v5.11.1.
+- **Brittleness:** the overlay is version-exact (008's rules); the
+  SQL half is name-based and survives anything that keeps the index
+  names meaningful.
 
 ## Not patches (and why)
 

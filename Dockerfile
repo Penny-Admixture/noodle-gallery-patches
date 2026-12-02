@@ -65,10 +65,12 @@ COPY assets/1009-collage-logo.svg /build/www/gallery-logo-inline-dark.svg
 COPY assets/outlook-sunset.css /patches/outlook-sunset.css
 COPY assets/gold-theme.css /patches/gold-theme.css
 COPY patches/001-outlook-sunset-theme/apply-theme.mjs /patches/apply-theme.mjs
+COPY patches/009-upload-never-refuses/apply-gallery-sql.mjs /patches/apply-gallery-sql.mjs
 RUN set -eu; \
     test -s /patches/outlook-sunset.css; \
     test -s /patches/gold-theme.css; \
     test -s /patches/apply-theme.mjs; \
+    test -s /patches/apply-gallery-sql.mjs; \
     echo "patch 001: theme CSS + applier in place at /patches"
 
 # --- Patch 008: tombstone no-veto -------------------------------------------
@@ -105,4 +107,11 @@ RUN set -eu; \
       echo "regenerated wrong. Re-check patches/008-tombstone-no-veto/README.md." >&2; \
       exit 1; \
     fi; \
-    echo "patch 008: tombstone no-veto overlay in place, no tombstone reads remain"
+    if ! grep -q "PATCH 009" /usr/src/app/server/dist/repositories/asset.repository.js; then \
+      echo "PATCH 009 FAILED: the placed asset.repository.js lacks the PATCH 009 marker." >&2; \
+      echo "The overlay must carry patches 008 and 009 together, and 009 is only" >&2; \
+      echo "safe because the gallery-sql-patcher drops UQ_assets_owner_checksum" >&2; \
+      echo "before the server starts. Re-check patches/009-upload-never-refuses/." >&2; \
+      exit 1; \
+    fi; \
+    echo "patch 008+009: tombstone no-veto + upload-never-refuses overlay in place"
