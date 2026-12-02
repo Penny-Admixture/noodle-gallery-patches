@@ -83,3 +83,5 @@ fork from source:
 fork-specific (the tombstone mechanism is the fork's own), so upstream
 Immich rebases rarely touch them. Re-check on a version bump: the two
 function names and the `asset_duplicate_checksum` selects.
+
+**Update (2026-12-02, later):** the overlay file in this folder now carries patch 009 (upload never refuses) as well as 008 — see `patches/009-upload-never-refuses/README.md`. The Dockerfile guard checks for both.

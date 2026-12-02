@@ -125,6 +125,34 @@ of the fork's source at that tag with `gh-fetch.py`, not guessed.
 
 ---
 
+## 009 — Upload never refuses (Penny, 2026-12-02)
+
+- **What:** uploads are never refused as duplicates — not for
+  tombstoned files (008) and not for live ones either. Every upload
+  creates its own asset, even a byte-identical copy of a file already
+  in the library. Penny's ruling: sometimes she wants a file twice,
+  and a second copy is a backup against file damage, not an error.
+  Duplicate review becomes a later, separate, ask-first step (the
+  Duplicates utility), never a gate at upload time.
+- **Touches upstream files:** the same compiled file as 008 —
+  `/usr/src/app/server/dist/repositories/asset.repository.js` inside
+  the gallery-server image. The overlay in
+  `patches/008-tombstone-no-veto/overlay/` carries 008 and 009
+  together: `getByChecksums` (via `_getByChecksumsWithTombstones`)
+  returns an empty list, and `getUploadAssetIdByChecksum` returns
+  undefined unconditionally. Verified by caller search: both
+  functions are used ONLY by the upload path
+  (`middleware/asset-upload.interceptor.js`,
+  `services/asset-media.service.js`) — nothing else depends on them.
+- **Delivery:** same compiled-JS overlay as 008; the Dockerfile guard
+  now also requires the `PATCH 009` marker in the placed file.
+- **Costs, stated plainly:** a true duplicate now takes real disk
+  space (its own stored copy and thumbnails). Both copies live on the
+  same drive, so this protects against a file going bad, not against
+  the drive itself dying.
+- **Brittleness:** same as 008 — version-exact for v5.11.1; regenerate
+  the overlay on a version bump (procedure in entry 008).
+
 ## Not patches (and why)
 
 - **Profile avatar picture** — already built into the app (open a photo
