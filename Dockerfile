@@ -70,3 +70,39 @@ RUN set -eu; \
     test -s /patches/gold-theme.css; \
     test -s /patches/apply-theme.mjs; \
     echo "patch 001: theme CSS + applier in place at /patches"
+
+# --- Patch 008: tombstone no-veto -------------------------------------------
+# The fork's upload duplicate checks read a tombstone table
+# (asset_duplicate_checksum): checksums of files trashed during past
+# duplicate-group resolutions. A tombstone hit refuses a fresh upload
+# as a "Duplicate" even though the file is NOT in the library. This
+# patch removes both tombstone read paths from the compiled asset
+# repository, so only a live asset can make an upload a duplicate.
+# True byte-identical duplicates of files still in the library still
+# dedupe. See patches/008-tombstone-no-veto/README.md.
+#
+# Delivery is a compiled-JS overlay, not a from-source build: the
+# overlay file was lifted out of THIS pinned upstream image
+# (dist/repositories/asset.repository.js from gallery-server v5.11.1),
+# the two tombstone reads were removed from it, and the result was
+# verified with `node --check` and a zero-hit grep for the tombstone
+# table name. It is version-exact for v5.11.1 — on an upstream bump it
+# must be regenerated, never carried forward blind (procedure in
+# patches/PATCHES.md, entry 008).
+#
+# The upstream .js.map next to the target file is left stale on
+# purpose: a source map only feeds stack traces, never execution, so
+# the mismatch is harmless.
+COPY patches/008-tombstone-no-veto/overlay/asset.repository.js /usr/src/app/server/dist/repositories/asset.repository.js
+RUN set -eu; \
+    if [ ! -s /usr/src/app/server/dist/repositories/asset.repository.js ]; then \
+      echo "PATCH 008 FAILED: /usr/src/app/server/dist/repositories/asset.repository.js missing or empty after COPY." >&2; \
+      exit 1; \
+    fi; \
+    if grep -q "asset_duplicate_checksum" /usr/src/app/server/dist/repositories/asset.repository.js; then \
+      echo "PATCH 008 FAILED: the placed asset.repository.js still references asset_duplicate_checksum." >&2; \
+      echo "The overlay in patches/008-tombstone-no-veto/overlay/ is stale or was" >&2; \
+      echo "regenerated wrong. Re-check patches/008-tombstone-no-veto/README.md." >&2; \
+      exit 1; \
+    fi; \
+    echo "patch 008: tombstone no-veto overlay in place, no tombstone reads remain"

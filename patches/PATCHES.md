@@ -78,6 +78,51 @@ of the fork's source at that tag with `gh-fetch.py`, not guessed.
   `Logo.svelte`, and the `/build/www` path in `server/Dockerfile`.
 - **Detail:** `patches/002-logo-swap/README.md`
 
+## 008 — Tombstone no-veto
+
+- **What:** removes both tombstone read paths from the server's asset
+  repository, so an upload can only be refused as a duplicate by a
+  file that is actually in the library. The fork keeps a tombstone
+  table (`asset_duplicate_checksum`) of checksums trashed during past
+  duplicate-group resolutions, and both upload duplicate checks
+  consulted it — `getByChecksums` (via `_getByChecksumsWithTombstones`,
+  feeding `AssetMediaService.bulkUploadCheck`) and the
+  `getUploadAssetIdByChecksum` fallback. A tombstone hit returned the
+  trashed asset's id and the upload was refused — forever, until the
+  kept asset was deleted. With this patch, `getByChecksums` queries
+  the asset table only and `getUploadAssetIdByChecksum` returns
+  undefined when no live asset matches. Tombstone WRITES are
+  untouched (they become inert data). True byte-identical duplicates
+  of files still in the library still dedupe — that is Penny's
+  definition of a duplicate, and it is preserved.
+- **Touches upstream files:** one file inside the gallery-server
+  image: `/usr/src/app/server/dist/repositories/asset.repository.js`
+  (the compiled form of `server/src/repositories/asset.repository.ts`).
+- **Delivery:** a compiled-JS overlay in the derived image — no
+  from-source build. The Dockerfile COPYs
+  `patches/008-tombstone-no-veto/overlay/asset.repository.js` over the
+  upstream file, then a RUN guard fails the build loudly if the
+  placed file is missing/empty or still references
+  `asset_duplicate_checksum`. The stale `.js.map` beside it is
+  harmless: source maps feed stack traces only, never execution.
+- **Brittleness: MEDIUM — version-exact.** The overlay file is the
+  v5.11.1 build of that one file with two edits; it is exact for the
+  pinned version and must be REGENERATED on every upstream bump,
+  never carried forward. Regeneration procedure: pull the new
+  gallery-server image, lift `dist/repositories/asset.repository.js`
+  out of it, re-apply the two edits (delete the tombstone query from
+  `_getByChecksumsWithTombstones` so it returns the asset-table query
+  only; delete the tombstone fallback in
+  `getUploadAssetIdByChecksum` so it returns undefined), then verify:
+  `node --check` passes and a grep for `asset_duplicate_checksum`
+  returns zero hits. If upstream restructured those functions, the
+  source patch in `patches/008-tombstone-no-veto/` is the reference
+  for what the edits must achieve.
+- **Failure mode:** the Dockerfile guard stops the build with a named
+  reason — the derived image is never produced with a half-applied
+  or stale 008.
+- **Detail:** `patches/008-tombstone-no-veto/README.md`
+
 ---
 
 ## Not patches (and why)
