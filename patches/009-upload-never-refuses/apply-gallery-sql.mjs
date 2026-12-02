@@ -77,8 +77,11 @@ async function connectWithRetry() {
 
 const client = await connectWithRetry();
 try {
+  // No schema filter: index names are what matter here, and a
+  // current_schema() filter can hide indexes from a connecting user
+  // whose search_path differs from the app's.
   const { rows } = await client.query(
-    'SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND indexname = ANY($1)',
+    'SELECT indexname FROM pg_indexes WHERE indexname = ANY($1)',
     [[UNIQUE_INDEX, PLAIN_INDEX]],
   );
   const present = new Set(rows.map((r) => r.indexname));
@@ -92,9 +95,24 @@ try {
   }
 
   if (!present.has(PLAIN_INDEX)) {
-    console.log(`patch 009: creating plain lookup index ${PLAIN_INDEX}...`);
+    // The asset table's real name is discovered, not assumed: the
+    // shipped migration DDL says "assets", but a live database
+    // created by an earlier version can hold the same indexes on a
+    // table named "asset" - and CREATE INDEX with the wrong name
+    // dies with 'relation does not exist' (seen on Penny's PC,
+    // 2026-12-02, after the drop itself had already succeeded).
+    // A sibling checksum index that always exists names the table.
+    const probe = await client.query(
+      "SELECT tablename FROM pg_indexes WHERE indexname = 'asset_checksum_idx' OR indexname = 'asset_ownerId_libraryId_checksum_idx' LIMIT 1",
+    );
+    const tableName = probe.rows[0]?.tablename;
+    if (!tableName) {
+      console.error('PATCH 009 FAILED: could not discover the asset table name from pg_indexes (no sibling checksum index found). The unique index state is: ' + (present.has(UNIQUE_INDEX) ? 'still present' : 'already dropped') + '. Nothing else was changed.');
+      process.exit(1);
+    }
+    console.log(`patch 009: creating plain lookup index ${PLAIN_INDEX} on table "${tableName}"...`);
     await client.query(
-      `CREATE INDEX IF NOT EXISTS "${PLAIN_INDEX}" ON "assets" ("ownerId", "checksum") WHERE ("libraryId" IS NULL)`,
+      `CREATE INDEX IF NOT EXISTS "${PLAIN_INDEX}" ON "${tableName}" ("ownerId", "checksum") WHERE ("libraryId" IS NULL)`,
     );
     console.log('patch 009: plain index in place - checksum lookups stay fast, duplicates stay allowed.');
   } else {
@@ -102,7 +120,7 @@ try {
   }
 
   const check = await client.query(
-    'SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND indexname = ANY($1)',
+    'SELECT indexname FROM pg_indexes WHERE indexname = ANY($1)',
     [[UNIQUE_INDEX, PLAIN_INDEX]],
   );
   const endState = new Set(check.rows.map((r) => r.indexname));
