@@ -448,24 +448,40 @@ let AssetRepository = class AssetRepository {
         return this._getByChecksumsWithTombstones(userId, checksums);
     }
     async _getByChecksumsWithTombstones(userId, checksums) {
-        // PATCH 008 + PATCH 009 (noodle-gallery-patches): uploads are
-        // never refused as duplicates. PATCH 008 removed the
-        // duplicate-checksum tombstone table from this path; PATCH 009
-        // removes the live-asset check too, so the bulk upload check
-        // always reports "no duplicates" and every file uploads.
-        // Duplicate review is a later, separate, ask-first step (the
-        // Duplicates utility), never a gate at upload time - and a
-        // second copy is a backup against file damage, not an error.
-        // See patches/009-upload-never-refuses/README.md.
-        return [];
+        // PATCH 008 (noodle-gallery-patches): the duplicate-checksum
+        // tombstone table is no longer consulted on this path. Only
+        // live assets count as duplicates, so a file whose earlier
+        // copy was trashed in a duplicate cleanup can be uploaded
+        // again. See patches/008-tombstone-no-veto/README.md.
+        // (PATCH 009 tried removing this live check too; it was
+        // reverted the same day - see the 009 README for why.)
+        return this.db
+            .selectFrom('asset')
+            .select(['id', 'checksum', 'deletedAt'])
+            .where('ownerId', '=', asUuid(userId))
+            .where('checksum', 'in', checksums)
+            .execute();
     }
     async getUploadAssetIdByChecksum(ownerId, checksum) {
-        // PATCH 008 + PATCH 009 (noodle-gallery-patches): always
-        // undefined - no existing asset, live or trashed, claims an
-        // upload. Every upload creates its own asset, even when it is
-        // byte-identical to one already in the library (Penny's
-        // ruling, 2026-12-02: sometimes she wants it twice; a second
-        // copy is a backup). See patches/009-upload-never-refuses/.
+        const asset = await this.db
+            .selectFrom('asset')
+            .select('id')
+            .where('ownerId', '=', asUuid(ownerId))
+            .where('checksum', '=', checksum)
+            .where('libraryId', 'is', null)
+            .limit(1)
+            .executeTakeFirst();
+        if (asset) {
+            return asset.id;
+        }
+        // PATCH 008 (noodle-gallery-patches): no tombstone fallback.
+        // A checksum whose only record is a trashed duplicate no
+        // longer vetoes a fresh upload; the upload proceeds as new.
+        // This function must keep returning the live id when one
+        // exists: the upload flow's checksum-constraint recovery
+        // path calls it after the database rejects a duplicate
+        // insert, and treats "no id found" as a server error
+        // (that is what patch 009 broke - see the 009 README).
         return undefined;
     }
     findLivePhotoMatch(options) {

@@ -1,5 +1,24 @@
 # 009 — Upload never refuses (Penny, 2026-12-02)
 
+> **REVERTED 2026-12-02, hours after shipping.** On Penny's PC,
+> every upload of a file already in the library failed with
+> "Error: unable to upload file". The database itself has a unique
+> constraint on asset checksums: a second copy cannot be inserted
+> regardless of what the repository layer returns. The upload flow
+> catches that constraint error and calls
+> `getUploadAssetIdByChecksum` to find the existing asset and report
+> a graceful DUPLICATE — this patch made that lookup always return
+> undefined, so the recovery path treated it as a server error and
+> threw a 500. Finn's miss: the caller search found the upload
+> callers but did not check for a database-level constraint or the
+> error-recovery caller. Delivering upload-it-twice requires
+> dropping/altering that constraint — a schema change, bigger
+> surgery, Penny's call. The overlay is back to patch 008 semantics
+> (tombstones never veto; live duplicates dedupe gracefully, no
+> errors). The original 009 design text follows, kept for the
+> record.
+
+
 **Penny's ruling, in her words' substance:** when she uploads
 something, it uploads. No second-guessing, no "Duplicate" verdict she
 can't inspect. If bit-for-bit copies exist, they can be reviewed

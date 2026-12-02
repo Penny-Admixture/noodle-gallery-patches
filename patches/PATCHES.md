@@ -125,9 +125,22 @@ of the fork's source at that tag with `gh-fetch.py`, not guessed.
 
 ---
 
-## 009 — Upload never refuses (Penny, 2026-12-02)
+## 009 — Upload never refuses — REVERTED 2026-12-02 (see below)
 
-- **What:** uploads are never refused as duplicates — not for
+- **REVERTED, 2026-12-02, hours after shipping.** On Penny's PC every
+  upload of a file already in the library failed with "Error: unable
+  to upload file". Root cause, found in the fork's compiled upload
+  flow: the `asset` table has a DATABASE-level unique constraint on
+  checksums, so a second copy cannot be inserted no matter what the
+  repository returns. The upload flow catches that constraint error
+  and calls `getUploadAssetIdByChecksum` to locate the existing asset
+  and report a graceful DUPLICATE; 009 made that lookup always
+  return undefined, so the recovery path concluded a server error
+  and threw a 500. The repository layer cannot deliver
+  upload-it-twice on its own — the constraint itself has to go,
+  which is a schema change (bigger surgery, Penny's call, not yet
+  scheduled). The overlay is back to 008 semantics.
+- **What it tried:** uploads are never refused as duplicates — not for
   tombstoned files (008) and not for live ones either. Every upload
   creates its own asset, even a byte-identical copy of a file already
   in the library. Penny's ruling: sometimes she wants a file twice,
