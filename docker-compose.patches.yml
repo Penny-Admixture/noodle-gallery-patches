@@ -39,7 +39,14 @@ services:
   gallery-patcher:
     image: noodle-gallery-server-patched:v5.11.1
     container_name: gallery_patcher
-    command: ["node /patches/apply-theme.mjs"]
+    # Explicit entrypoint, not command: the image's own entrypoint is
+    # a bash start script that swallows compose `command` arguments
+    # as positional parameters and runs the server start script
+    # instead - which is why this patcher exited 1 and the SQL
+    # patcher exited 0 without logging anything on 2026-12-02: the
+    # node scripts never ran. An entrypoint override runs exactly
+    # this, nothing else.
+    entrypoint: ["node", "/patches/apply-theme.mjs"]
     environment:
       GALLERY_BASE_URL: http://immich-server:2283
       GALLERY_ADMIN_API_KEY: ${GALLERY_ADMIN_API_KEY:-}
@@ -51,7 +58,10 @@ services:
   gallery-sql-patcher:
     image: noodle-gallery-server-patched:v5.11.1
     container_name: gallery_sql_patcher
-    command: ["node", "/patches/apply-gallery-sql.mjs"]
+    # Explicit entrypoint - see the gallery-patcher note above. With
+    # `command` this service exited 0 having never run the script,
+    # and immich-server's gate was satisfied by a no-op.
+    entrypoint: ["node", "/patches/apply-gallery-sql.mjs"]
     environment:
       DB_HOSTNAME: ${DB_HOSTNAME:-database}
       DB_PORT: ${DB_PORT:-5432}
