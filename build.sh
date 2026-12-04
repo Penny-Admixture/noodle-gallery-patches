@@ -44,6 +44,16 @@ required=(
   assets/logo-mark-dark.svg
   assets/1009-collage-logo.svg
   assets/gold-theme.css
+  assets/themes/lavender-blush.css
+  assets/themes/tan-pink.css
+  assets/themes/rosewater.css
+  assets/themes/peach-sorbet.css
+  assets/themes/seafoam.css
+  assets/themes/glasshouse.css
+  assets/themes/ultraviolet.css
+  assets/themes/bubblegum-noir.css
+  assets/themes/plum-velvet.css
+  assets/themes/mocha-rose.css
   patches/001-outlook-sunset-theme/apply-theme.mjs
   patches/008-tombstone-no-veto/overlay/asset.repository.js
   patches/009-upload-never-refuses/apply-gallery-sql.mjs
@@ -81,6 +91,36 @@ except ImportError:
         print('PRE-FLIGHT FAILED: outlook-sunset.css braces are unbalanced.', file=sys.stderr)
         sys.exit(1)
     print('ok: outlook-sunset.css braces balanced (tinycss2 unavailable for a full parse)')
+PYEOF
+
+# 2b. The patch 012 theme pack: every theme CSS must parse, same standard.
+"${PYCMD[@]}" - <<'PYEOF'
+import glob, sys
+paths = sorted(glob.glob('assets/themes/*.css'))
+if len(paths) != 10:
+    print(f'PRE-FLIGHT FAILED: expected 10 patch 012 theme files in assets/themes/, found {len(paths)}.', file=sys.stderr)
+    sys.exit(1)
+try:
+    import tinycss2
+    for path in paths:
+        css = open(path).read()
+        rules = tinycss2.parse_stylesheet(css, skip_comments=True, skip_whitespace=True)
+        errors = [r for r in rules if r.type == 'error']
+        derr = 0
+        for r in rules:
+            if r.type == 'qualified-rule':
+                derr += sum(1 for d in tinycss2.parse_declaration_list(r.content) if d.type == 'error')
+        if errors or derr:
+            print(f'PRE-FLIGHT FAILED: {path}: {len(errors)} parse errors, {derr} declaration errors.', file=sys.stderr)
+            sys.exit(1)
+        print(f'ok: {path} parses ({len(rules)} rules, 0 errors)')
+except ImportError:
+    for path in paths:
+        css = open(path).read()
+        if css.count('{') != css.count('}'):
+            print(f'PRE-FLIGHT FAILED: {path} braces are unbalanced.', file=sys.stderr)
+            sys.exit(1)
+        print(f'ok: {path} braces balanced (tinycss2 unavailable for a full parse)')
 PYEOF
 
 # 3. Every SVG must be well-formed XML.
@@ -158,11 +198,13 @@ CSS_SHA="$(sha256sum assets/outlook-sunset.css | cut -d' ' -f1)"
 OVERLAY_SHA="$(sha256sum patches/008-tombstone-no-veto/overlay/asset.repository.js | cut -d' ' -f1)"
 CHUNK010_SHA="$(sha256sum patches/010-no-prehash-upload/overlay/DSolfkhv.js | cut -d' ' -f1)"
 MANIFEST011_SHA="$(sha256sum patches/011-pms-branding/overlay/manifest.json | cut -d' ' -f1)"
+THEMES_SHA="$(cat assets/themes/*.css | sha256sum | cut -d' ' -f1)"
 MSYS_NO_PATHCONV=1 docker run --rm --entrypoint /bin/bash \
   -e FLOWER_SHA="$FLOWER_SHA" -e DARK_SHA="$DARK_SHA" \
   -e COLLAGE_SHA="$COLLAGE_SHA" -e CSS_SHA="$CSS_SHA" \
   -e OVERLAY_SHA="$OVERLAY_SHA" -e CHUNK010_SHA="$CHUNK010_SHA" \
   -e MANIFEST011_SHA="$MANIFEST011_SHA" -e PMS_BUILD="$PMS_BUILD" \
+  -e THEMES_SHA="$THEMES_SHA" \
   "$IMAGE" -c '
 set -eu
 check() {
@@ -213,6 +255,17 @@ if [ -e "$NODE011.br" ] || [ -e "$NODE011.gz" ] || [ -e /build/www/manifest.json
   exit 1
 fi
 echo "ok: patch 011 precompressed siblings absent"
+THEME_COUNT="$(ls /patches/themes/*.css | wc -l)"
+if [ "$THEME_COUNT" != "10" ]; then
+  echo "VERIFY FAILED: expected 10 patch 012 theme files in /patches/themes, found $THEME_COUNT" >&2
+  exit 1
+fi
+actual="$(cat /patches/themes/*.css | sha256sum | cut -d" " -f1)"
+if [ "$actual" != "$THEMES_SHA" ]; then
+  echo "VERIFY FAILED: /patches/themes/*.css combined sha256=$actual, expected $THEMES_SHA" >&2
+  exit 1
+fi
+echo "ok: /patches/themes/*.css (10 patch 012 theme files, combined sha256)"
 test -s /patches/apply-theme.mjs
 echo "all patched files verified inside the image"
 '

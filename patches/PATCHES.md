@@ -328,6 +328,68 @@ of the fork's source at that tag with `gh-fetch.py`, not guessed.
 - **Detail:** `patches/011-pms-branding/README.md`;
   build record: `patches/011-pms-branding/BUILD-NOTE.md`
 
+## 012 — Theme pack: 10 new themes (Penny, 2026-12-03)
+
+- **What:** ten more themes for the patch 001 applier, in
+  `assets/themes/`: **Lavender Blush** (pale lavender with pink) and
+  **Tan & Pink** (tan with pink) — Penny's two named picks —
+  plus Rosewater, Peach Sorbet, Seafoam, **Glasshouse** (glassy
+  layered blues over a deep blue near-black, the pack's
+  glass/deep-blue-glow entry), Ultraviolet, Bubblegum Noir, Plum
+  Velvet, and Mocha Rose. All in her taste family: pinks, lavender,
+  tan, warm darks, deep blues. Every dark background is a deep
+  tinted near-black in the theme's hue — **no pure black anywhere**
+  (checked mechanically: no `#000`, no `0 0 0` triplet).
+- **Structure:** every file is built on the exact structure of
+  `assets/outlook-sunset.css` — same sections, selectors, and
+  variable names in the same order; only color values (and the
+  header/design comments) differ. Verified mechanically: with
+  comments, colors, RGB triplets, and the data-URI normalized out,
+  each file's skeleton is byte-identical to outlook-sunset's, and
+  the logo data-URI is byte-identical in all 10. Each file is a
+  complete light + dark pair, like 001's theme. The files were
+  produced by a generator (`patches/012-theme-pack/gen-themes.py`,
+  shipped with the patch) from 10 palettes; re-running it
+  reproduces all 10 files with identical md5s.
+- **Readability (computed, WCAG ratios):** main text 12.83:1 or
+  better in light mode and 15.40:1 or better in dark mode across
+  the pack (clears AAA 7:1 in both modes, all 10 themes); secondary
+  (muted) text 4.92:1 or better light / 7.98:1 or better dark
+  (clears AA 4.5:1 in both modes, all 10). Full table in the
+  BUILD-NOTE.
+- **Touches upstream files:** none. The themes are Custom CSS
+  values, set through patch 001's existing applier and the
+  server's public system-config API. The Dockerfile COPYs the 10
+  files to `/patches/themes/` in the derived image with a RUN
+  guard naming any missing file; `build.sh` pre-flight parses all
+  10 (tinycss2 where available, brace balance otherwise, exact
+  count enforced) and post-build verification checks the placed
+  count and a combined sha256. The existing themes are untouched:
+  outlook-sunset stays the applier's default, gold stays at
+  `/patches/gold-theme.css`.
+- **Switching:** set `GALLERY_THEME_CSS=/patches/themes/<name>.css`
+  on the `gallery-patcher` service in
+  `docker-compose.patches.yml`, re-run the patcher
+  (`docker compose -f docker-compose.yml -f docker-compose.patches.yml run --rm gallery-patcher`),
+  Ctrl+F5. Full steps, the one-off preview form, and the paths back
+  to Outlook Sunset and gold are in
+  `patches/012-theme-pack/README.md`. `docker-compose.patches.yml`
+  itself is NOT changed by this patch — the variable is set when a
+  theme is chosen.
+- **Brittleness: LOW.** Pure CSS through 001's public surface; an
+  upstream bump affects it only as it affects 001 (the
+  system-config route and the fork's CSS variable names — re-check
+  with 001). Glasshouse's note: it evokes the glass look with
+  layered blues; true backdrop-blur translucency is not reachable
+  through these variables and the theme does not claim it.
+- **Failure mode:** a missing or corrupt theme file fails the
+  build (Dockerfile guard / build.sh pre-flight); a bad theme path
+  at switch time fails the patcher loudly (it cannot read the file)
+  and the gallery keeps its previous theme. The pack is inert
+  until a theme is selected.
+- **Detail:** `patches/012-theme-pack/README.md`;
+  build record: `patches/012-theme-pack/BUILD-NOTE.md`
+
 ## Not patches (and why)
 
 - **Profile avatar picture** — already built into the app (open a photo

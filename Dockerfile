@@ -280,3 +280,35 @@ RUN set -eu; \
       exit 1; \
     fi; \
     echo "patch 011: PMS Gallery branding + build stamp $PMS_BUILD in place, stale precompressed copies removed"
+
+# --- Patch 012: theme pack ---------------------------------------------------
+# Ten more themes for the patch 001 applier, from assets/themes/:
+# lavender-blush and tan-pink (Penny's two picks), rosewater,
+# peach-sorbet, seafoam, glasshouse (the glassy deep-blue one),
+# ultraviolet, bubblegum-noir, plum-velvet, mocha-rose. Each file is
+# built on the exact structure of assets/outlook-sunset.css (same
+# sections, selectors and variables — only the color values change),
+# so the applier treats them exactly like the existing themes: set
+# GALLERY_THEME_CSS=/patches/themes/<name>.css on the gallery-patcher
+# service and re-run it. See patches/012-theme-pack/README.md.
+# The existing themes are untouched: outlook-sunset stays the
+# applier's default and gold stays at /patches/gold-theme.css.
+COPY assets/themes/lavender-blush.css /patches/themes/lavender-blush.css
+COPY assets/themes/tan-pink.css /patches/themes/tan-pink.css
+COPY assets/themes/rosewater.css /patches/themes/rosewater.css
+COPY assets/themes/peach-sorbet.css /patches/themes/peach-sorbet.css
+COPY assets/themes/seafoam.css /patches/themes/seafoam.css
+COPY assets/themes/glasshouse.css /patches/themes/glasshouse.css
+COPY assets/themes/ultraviolet.css /patches/themes/ultraviolet.css
+COPY assets/themes/bubblegum-noir.css /patches/themes/bubblegum-noir.css
+COPY assets/themes/plum-velvet.css /patches/themes/plum-velvet.css
+COPY assets/themes/mocha-rose.css /patches/themes/mocha-rose.css
+RUN set -eu; \
+    for f in lavender-blush tan-pink rosewater peach-sorbet seafoam \
+             glasshouse ultraviolet bubblegum-noir plum-velvet mocha-rose; do \
+      if [ ! -s "/patches/themes/$f.css" ]; then \
+        echo "PATCH 012 FAILED: /patches/themes/$f.css missing or empty after COPY." >&2; \
+        exit 1; \
+      fi; \
+    done; \
+    echo "patch 012: all 10 theme-pack CSS files in place at /patches/themes"
