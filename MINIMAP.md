@@ -3,6 +3,26 @@
 A patch set, not a fork. Start from the real upstream image, layer our
 changes on top, fail loudly if a patch stops applying.
 
+## Current state — addendum (2026-12-04)
+
+- Patches live: 001, 002, 008, 009, 010, 011, 012 (see
+  `patches/PATCHES.md` for each). 011 verified LIVE against the
+  running server 2026-12-04: served manifest `"name": "PMS
+  Gallery"`; served layout node title code
+  ` - PMS Gallery · 2026.12.03.1`; served index.html has no
+  `<title>` element (title is runtime-set) — so 011's stamp is
+  tab-title + manifest only, invisible on the page itself.
+- **Patch 013 (in-page build stamp)** built 2026-12-04: a
+  `body::after` label pill in every 001/012 theme CSS prints
+  "PMS Gallery · <stamp>" under the stripe; the 001 applier
+  substitutes the stamp from `/patches/pms-build.txt` (Dockerfile,
+  from the same `PMS_BUILD` arg as 011) at apply time. Gold theme
+  intentionally carries no label (verbatim backup). Deploy = the
+  usual `git pull` → `build.bat` → `deploy.bat` on the PC; the
+  rendered pill is the one thing only the PC deploy can verify.
+- `apply-theme.mjs` env now also: `GALLERY_BUILD_STAMP_FILE`
+  (default `/patches/pms-build.txt`, patch 013).
+
 ## Current state — Build 1 (2026-11-25)
 
 - Upstream pinned: `open-noodle/gallery` **v5.11.1**,

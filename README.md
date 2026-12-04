@@ -28,8 +28,16 @@ Pinned upstream: **v5.11.1** (the version Penny's instance runs).
 | `scripts/apply-theme.sh` | Re-run the theme applier on demand |
 
 Current patches: **001** Outlook Sunset theme (applied via the API at
-stack start — never pasted by hand) and **002** logo swap (flower +
-1009 collage baked into the web client, login page included).
+stack start — never pasted by hand), **002** logo swap (flower +
+1009 collage baked into the web client, login page included),
+**008** tombstone no-veto + **009** upload never refuses (uploads
+are never rejected as duplicates), **010** no client-side pre-hash
+(no browser hashing stall before uploads), **011** PMS Gallery
+branding + automatic build stamp (tab title + PWA manifest),
+**012** theme pack (10 more themes for the 001 applier), and
+**013** in-page build stamp (the "PMS Gallery · YYYY.MM.DD.N" pill
+printed on the page itself, under the stripe — the visible half of
+011, sharing its stamp). Full manifest: `patches/PATCHES.md`.
 
 ## Use it
 

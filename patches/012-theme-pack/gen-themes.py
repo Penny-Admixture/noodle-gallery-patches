@@ -5,6 +5,11 @@ Every generated file has the EXACT structure of assets/outlook-sunset.css
 (same sections, selectors, variables, property order); only color values
 (and the header/design comments) differ. The logo data-URI is lifted
 byte-for-byte from outlook-sunset.css.
+
+Section 5 (the patch 013 build-stamp label) is part of the template: it
+uses only theme variables, so it is identical in every generated file,
+exactly as it is in outlook-sunset.css. See
+patches/013-inpage-stamp/README.md.
 """
 import re, os, sys
 
@@ -252,6 +257,51 @@ body.asset-viewer-open::before {{
 ::selection {{
   background: var(--sunset-sky);
   color: {sel};
+}}
+
+/* --- 5. Build stamp label (patch 013) --------------------------------------
+   "PMS Gallery · <build stamp>" printed on the page itself, hanging
+   from the signature stripe at the top-right of the window — the
+   in-page half of patch 011's branding. (011 stamps the same build
+   number into the browser tab title and the PWA manifest; this
+   prints it where it can actually be seen.) The label text below
+   is a placeholder token on purpose: the patch 001 applier
+   substitutes the real stamp — read from /patches/pms-build.txt
+   inside the image, which the Dockerfile writes from the same
+   PMS_BUILD build-arg patch 011 substitutes into the title —
+   before it sets this CSS on the server. One stamp, one source
+   (build.sh computes it from .pms-build-state), so the tab title
+   and this label can never disagree. If the stamp file is missing
+   or malformed the applier fails loudly; the placeholder never
+   reaches the page.
+   The pill hangs from the stripe's bottom edge (top = stripe
+   height) so it never covers the stripe itself; it is
+   pointer-transparent like the stripe, shares its z-index, and
+   wears the theme's own chrome / border / text tokens, so it
+   matches whichever theme and mode is active. Hidden in the
+   fullscreen asset viewer, exactly like the stripe.
+   ------------------------------------------------------------------------- */
+body::after {{
+  content: "PMS Gallery · __PMS_BUILD__";
+  position: fixed;
+  top: var(--sunset-stripe-height);
+  right: 12px;
+  padding: 2px 10px 4px;
+  background: var(--gallery-chrome);
+  color: var(--immich-ui-dark);
+  border: 1px solid var(--immich-ui-default-border);
+  border-top: none;
+  border-radius: 0 0 8px 8px;
+  font-size: 11px;
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 200;
+}}
+
+body.asset-viewer-open::after {{
+  display: none;
 }}
 """
 

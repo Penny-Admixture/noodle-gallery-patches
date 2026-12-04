@@ -37,6 +37,22 @@ someone changed it in the UI.
 `.env` next to the compose file. Without it the patcher exits 1 with
 instructions in the log — loud, not silent.
 
+## Patch 013 extension (2026-12-04)
+
+The applier also delivers patch 013's in-page build stamp. The
+001/012 theme files carry a stamp-label rule whose text is a
+placeholder token; before comparing or applying, the applier reads
+the build stamp from the stamp file in the image
+(`/patches/pms-build.txt`, written by the Dockerfile from the same
+`PMS_BUILD` build-arg patch 011 uses — env override
+`GALLERY_BUILD_STAMP_FILE`) and substitutes it into the CSS. The
+compare / PUT / read-back flow then runs on the substituted text,
+so idempotence is unchanged. A theme without the placeholder (the
+preserved gold theme) skips the step; a placeholder with a missing
+or malformed stamp file fails loudly and applies nothing — the raw
+placeholder never reaches the page. Full detail:
+`patches/013-inpage-stamp/README.md`.
+
 ## Alternatives considered
 
 - **IMMICH_CONFIG_FILE (rejected).** The server can load its whole

@@ -12,8 +12,11 @@
 # Every real build also computes the patch 011 build stamp
 # (YYYY.MM.DD.N — build date plus a per-day counter persisted in
 # .pms-build-state) and passes it to the Docker build, where it is
-# substituted into the branded page title inside the image. See
-# patches/011-pms-branding/README.md.
+# substituted into the branded page title inside the image. The same
+# stamp also feeds patch 013's in-page label (the Dockerfile writes
+# it to /patches/pms-build.txt for the theme applier). See
+# patches/011-pms-branding/README.md and
+# patches/013-inpage-stamp/README.md.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -121,6 +124,23 @@ except ImportError:
             print(f'PRE-FLIGHT FAILED: {path} braces are unbalanced.', file=sys.stderr)
             sys.exit(1)
         print(f'ok: {path} braces balanced (tinycss2 unavailable for a full parse)')
+PYEOF
+
+# 2c. Patch 013: every theme the applier can serve (001's outlook-sunset
+#     plus the 012 pack) must carry exactly one build-stamp placeholder
+#     in its stamp-label rule. The applier substitutes the real stamp at
+#     apply time; a file with zero (or two) means the label would never
+#     print (or the count discipline broke) — fail here, not on the page.
+#     The preserved gold theme predates 013 and intentionally has none.
+"${PYCMD[@]}" - <<'PYEOF'
+import glob, sys
+paths = ['assets/outlook-sunset.css'] + sorted(glob.glob('assets/themes/*.css'))
+for path in paths:
+    n = open(path).read().count('__PMS_BUILD__')
+    if n != 1:
+        print(f'PRE-FLIGHT FAILED: {path} carries {n} patch 013 stamp placeholders, expected exactly 1.', file=sys.stderr)
+        sys.exit(1)
+    print(f'ok: {path} carries the patch 013 stamp placeholder')
 PYEOF
 
 # 3. Every SVG must be well-formed XML.
@@ -266,10 +286,24 @@ if [ "$actual" != "$THEMES_SHA" ]; then
   exit 1
 fi
 echo "ok: /patches/themes/*.css (10 patch 012 theme files, combined sha256)"
+STAMP_FILE_CONTENT="$(cat /patches/pms-build.txt)"
+if [ "$STAMP_FILE_CONTENT" != "$PMS_BUILD" ]; then
+  echo "VERIFY FAILED: /patches/pms-build.txt holds $STAMP_FILE_CONTENT, expected the build stamp $PMS_BUILD" >&2
+  exit 1
+fi
+echo "ok: /patches/pms-build.txt (patch 013 stamp file, $PMS_BUILD)"
+if ! grep -q "__PMS_BUILD__" /patches/outlook-sunset.css; then
+  echo "VERIFY FAILED: the placed outlook-sunset.css lost its patch 013 stamp placeholder" >&2
+  exit 1
+fi
+PLACEHOLDER_THEMES="$(grep -l "__PMS_BUILD__" /patches/themes/*.css | wc -l)"
+if [ "$PLACEHOLDER_THEMES" != "10" ]; then
+  echo "VERIFY FAILED: expected the patch 013 stamp placeholder in all 10 placed theme-pack files, found $PLACEHOLDER_THEMES" >&2
+  exit 1
+fi
+echo "ok: patch 013 stamp placeholder present in the placed outlook-sunset.css and all 10 theme-pack files"
 test -s /patches/apply-theme.mjs
 echo "all patched files verified inside the image"
 '
 echo "== OK: $IMAGE built and verified =="
-echo "Next: run deploy.bat from this folder - it changes into the noodle-gallery folder and starts the stack."
-echo "Or by hand: cd C:\Users\llm_development\noodle-gallery"
-echo "then run: docker compose -f docker-compose.yml -f docker-compose.patches.yml up -d"
+echo "Next: docker compose -f docker-compose.yml -f docker-compose.patches.yml up -d"

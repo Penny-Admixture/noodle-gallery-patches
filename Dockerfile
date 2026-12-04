@@ -312,3 +312,51 @@ RUN set -eu; \
       fi; \
     done; \
     echo "patch 012: all 10 theme-pack CSS files in place at /patches/themes"
+
+# --- Patch 013: in-page build stamp ------------------------------------------
+# Patch 011 stamps the build number into the browser TAB title and the
+# PWA manifest — but the app chrome renders its name as an IMAGE (patch
+# 002's art, already Penny's), so on the page itself nothing changed
+# and the stamp stayed invisible where Penny actually looks. Verified
+# live 2026-12-04: the running server serves the stamped title code
+# and the PMS Gallery manifest; the page simply has no text name to
+# show. Patch 013 prints "PMS Gallery · <stamp>" ON the page.
+#
+# Mechanism: every theme CSS the patch 001 applier can serve (001's
+# outlook-sunset + the 012 pack) carries a stamp-label rule
+# (body::after, a pill hanging from the signature stripe) whose text
+# is a placeholder token. The applier substitutes the real stamp
+# before it sets the Custom CSS — from the stamp file written HERE,
+# out of the same PMS_BUILD build-arg patch 011 substituted into the
+# layout node above (build.sh computes it from .pms-build-state).
+# One stamp, one source: tab title and in-page label are the same
+# string and cannot disagree. The theme files keep the placeholder
+# byte-for-byte (build.sh's sha256 checks on them stay exact);
+# substitution happens at apply time, never in the placed files.
+# The preserved gold theme predates 013 and carries no label — the
+# applier skips substitution for it. See
+# patches/013-inpage-stamp/README.md.
+RUN set -eu; \
+    printf '%s\n' "$PMS_BUILD" > /patches/pms-build.txt; \
+    if ! grep -qE '^[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]+$' /patches/pms-build.txt; then \
+      echo "PATCH 013 FAILED: /patches/pms-build.txt does not hold a YYYY.MM.DD.N stamp (PMS_BUILD='$PMS_BUILD')." >&2; \
+      echo "Build via build.sh / build.bat — it computes the stamp from" >&2; \
+      echo ".pms-build-state. See patches/013-inpage-stamp/README.md." >&2; \
+      exit 1; \
+    fi; \
+    if ! grep -q '__PMS_BUILD__' /patches/outlook-sunset.css; then \
+      echo "PATCH 013 FAILED: /patches/outlook-sunset.css lacks the stamp-label placeholder." >&2; \
+      echo "The patch 013 label section is missing from the default theme." >&2; \
+      echo "Re-check patches/013-inpage-stamp/README.md." >&2; \
+      exit 1; \
+    fi; \
+    for f in lavender-blush tan-pink rosewater peach-sorbet seafoam \
+             glasshouse ultraviolet bubblegum-noir plum-velvet mocha-rose; do \
+      if ! grep -q '__PMS_BUILD__' "/patches/themes/$f.css"; then \
+        echo "PATCH 013 FAILED: /patches/themes/$f.css lacks the stamp-label placeholder." >&2; \
+        echo "The patch 013 label section is missing from that theme." >&2; \
+        echo "Re-check patches/013-inpage-stamp/README.md." >&2; \
+        exit 1; \
+      fi; \
+    done; \
+    echo "patch 013: stamp file /patches/pms-build.txt written ($PMS_BUILD); stamp-label placeholder present in all 11 theme files"

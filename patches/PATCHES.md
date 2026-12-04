@@ -390,6 +390,62 @@ of the fork's source at that tag with `gh-fetch.py`, not guessed.
 - **Detail:** `patches/012-theme-pack/README.md`;
   build record: `patches/012-theme-pack/BUILD-NOTE.md`
 
+## 013 — In-page build stamp (Penny, 2026-12-04)
+
+- **What:** "PMS Gallery · YYYY.MM.DD.N" printed ON the page — a
+  small pill hanging from the signature stripe at the top-right of
+  the window, on every page, in every 001/012 theme and mode.
+  Patch 011 put the name + stamp in the browser tab title and the
+  PWA manifest only, and the page renders its name as an image
+  (002's art), so 011 changed nothing Penny could see on the page
+  — verified live 2026-12-04 against the running server (served
+  manifest names the app "PMS Gallery"; the served layout node's
+  title code reads ` - PMS Gallery · 2026.12.03.1`; the served
+  index.html has no `<title>` element at all). 013 is the visible
+  half of 011.
+- **How:** every theme the 001 applier can serve (outlook-sunset +
+  the 10 pack files) carries a final "Build stamp label" section:
+  a `body::after` rule whose `content` holds the label text with a
+  placeholder token, styled entirely from the theme's own tokens
+  (chrome/text/border variables) so it is byte-identical in all 11
+  files (012's skeleton invariant verified intact) and matches any
+  theme/mode. Label contrast ≥ 9.85:1 in all 22 theme/mode
+  combinations (WCAG AAA). The Dockerfile writes the `PMS_BUILD`
+  build-arg — the same arg, from the same `.pms-build-state`
+  source, that 011 substitutes into the title — to
+  `/patches/pms-build.txt`; patch 001's applier (extended by this
+  patch) reads the stamp from that file and substitutes it into
+  the CSS before its compare/PUT/verify flow. One stamp, one
+  source: tab title and in-page pill cannot disagree. The placed
+  theme files keep the placeholder byte-for-byte, so 012's
+  combined-sha256 verification stays exact — substitution happens
+  at apply time, never in the image's theme files.
+- **Touches upstream files:** none. The label lives entirely in
+  `theme.customCss`, patch 001's sanctioned channel.
+- **Failure mode:** placeholder missing from a placed theme file
+  or a malformed stamp file → the Dockerfile guards stop the
+  build naming the file; placeholder count ≠ 1 in a repo theme
+  file → build.sh pre-flight step 2c fails; stamp file missing or
+  malformed at apply time → the applier exits 1 and applies
+  nothing (the raw placeholder can never reach the page).
+  Post-build, build.sh verifies the stamp file's contents and the
+  placeholder's presence in all 11 placed files.
+- **Known limits:** the preserved gold theme predates 013 and
+  carries no label (verbatim backup — the applier skips
+  substitution for it; the tab title is still stamped). The pill
+  is pointer-transparent and hides in the fullscreen asset
+  viewer, like the stripe; a hand-pasted theme in Theme Settings
+  would show the raw placeholder, because substitution is the
+  applier's job (it re-runs on every stack start and repairs the
+  value).
+- **Brittleness: LOW.** No upstream file, no new upstream surface;
+  an upstream bump affects 013 only as it affects 001 (the
+  system-config route, and the fork keeping `body::before`/`::after`
+  free in its own CSS).
+- **Detail:** `patches/013-inpage-stamp/README.md`;
+  build record: `patches/013-inpage-stamp/BUILD-NOTE.md`
+  (includes the live Part A evidence for 011).
+
 ## Not patches (and why)
 
 - **Profile avatar picture** — already built into the app (open a photo
@@ -401,9 +457,3 @@ of the fork's source at that tag with `gh-fetch.py`, not guessed.
   first server-code change, delivered as a compiled-JS overlay in the
   derived image with its own entry here, its own loud failure, and
   its own re-check list — the standard this section always required.
-
-- **deploy.bat** — an un-numbered helper at the repo root, not a
-  patch: it changes into the sibling `noodle-gallery` folder and
-  runs the compose `up -d`, so deploying after a build is one
-  paste from the patches folder instead of a manual folder
-  change first. `build.sh` points at it in its closing lines.

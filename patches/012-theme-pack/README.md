@@ -75,6 +75,13 @@ whatever the file says.
 
 **Notes and limits.**
 
+- **Patch 013 (2026-12-04):** every pack file now also carries the
+  "Build stamp label" section (a `body::after` pill printing
+  "PMS Gallery · <build stamp>" under the stripe). The section is
+  part of the generator's template, uses only theme variables (so
+  it is identical in all 10 files and the pack's skeleton invariant
+  is unchanged), and the patch 001 applier substitutes the real
+  stamp at apply time. See `patches/013-inpage-stamp/README.md`.
 - Same limits as patch 001: the patcher needs the one-time
   `GALLERY_ADMIN_API_KEY` in `.env` (already set up for 001); if
   someone sets `IMMICH_CONFIG_FILE` on the server, the applier's PUT
