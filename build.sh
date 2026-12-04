@@ -270,4 +270,6 @@ test -s /patches/apply-theme.mjs
 echo "all patched files verified inside the image"
 '
 echo "== OK: $IMAGE built and verified =="
-echo "Next: docker compose -f docker-compose.yml -f docker-compose.patches.yml up -d"
+echo "Next: run deploy.bat from this folder - it changes into the noodle-gallery folder and starts the stack."
+echo "Or by hand: cd C:\Users\llm_development\noodle-gallery"
+echo "then run: docker compose -f docker-compose.yml -f docker-compose.patches.yml up -d"

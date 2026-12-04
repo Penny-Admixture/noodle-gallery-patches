@@ -401,3 +401,9 @@ of the fork's source at that tag with `gh-fetch.py`, not guessed.
   first server-code change, delivered as a compiled-JS overlay in the
   derived image with its own entry here, its own loud failure, and
   its own re-check list — the standard this section always required.
+
+- **deploy.bat** — an un-numbered helper at the repo root, not a
+  patch: it changes into the sibling `noodle-gallery` folder and
+  runs the compose `up -d`, so deploying after a build is one
+  paste from the patches folder instead of a manual folder
+  change first. `build.sh` points at it in its closing lines.
