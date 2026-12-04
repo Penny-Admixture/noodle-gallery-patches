@@ -8,6 +8,12 @@
 # The build FAILS LOUDLY at the first problem. That is the maintenance
 # contract of this repo: if upstream moves something a patch touches,
 # you find out here, at build time — never silently in the running app.
+#
+# Every real build also computes the patch 011 build stamp
+# (YYYY.MM.DD.N — build date plus a per-day counter persisted in
+# .pms-build-state) and passes it to the Docker build, where it is
+# substituted into the branded page title inside the image. See
+# patches/011-pms-branding/README.md.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -42,6 +48,8 @@ required=(
   patches/008-tombstone-no-veto/overlay/asset.repository.js
   patches/009-upload-never-refuses/apply-gallery-sql.mjs
   patches/010-no-prehash-upload/overlay/DSolfkhv.js
+  patches/011-pms-branding/overlay/0.CJrSd8cS.js
+  patches/011-pms-branding/overlay/manifest.json
   Dockerfile
 )
 for f in "${required[@]}"; do
@@ -104,15 +112,42 @@ if [ "${CHECK_ONLY:-0}" = "1" ]; then
   exit 0
 fi
 
-# 5. Docker build.
+# 5. Patch 011 build stamp: YYYY.MM.DD.N — today's date plus a per-day
+#    counter. The last stamp handed out is persisted in .pms-build-state
+#    (one line). A rebuild on the same day gets the next dot number; the
+#    first build of a new day starts again at .1. Only real builds get
+#    here (CHECK_ONLY stopped above), so check runs never consume a
+#    number. The stamp is written back BEFORE the Docker build: if the
+#    build then fails, that number is simply skipped — a gap in the
+#    sequence is honest, a reused number would not be.
+STAMP_FILE=".pms-build-state"
+TODAY="$(date +%Y.%m.%d)"
+LAST=""
+if [ -f "$STAMP_FILE" ]; then
+  LAST="$(tr -d '[:space:]' < "$STAMP_FILE")"
+fi
+LAST_DATE="${LAST%.*}"
+LAST_N="${LAST##*.}"
+N=1
+if [ "$LAST_DATE" = "$TODAY" ]; then
+  case "$LAST_N" in
+    ''|*[!0-9]*) N=1 ;;
+    *) N=$((LAST_N + 1)) ;;
+  esac
+fi
+PMS_BUILD="${TODAY}.${N}"
+printf '%s\n' "$PMS_BUILD" > "$STAMP_FILE"
+echo "patch 011 build stamp: $PMS_BUILD (recorded in $STAMP_FILE)"
+
+# 6. Docker build.
 if ! command -v docker >/dev/null 2>&1; then
   echo "BUILD FAILED: docker is not on PATH. Run this where Docker Desktop is running." >&2
   exit 1
 fi
 echo "== docker build: $IMAGE (FROM ghcr.io/open-noodle/gallery-server:${UPSTREAM_TAG}) =="
-docker build --build-arg "UPSTREAM_TAG=${UPSTREAM_TAG}" -t "$IMAGE" .
+docker build --build-arg "UPSTREAM_TAG=${UPSTREAM_TAG}" --build-arg "PMS_BUILD=${PMS_BUILD}" -t "$IMAGE" .
 
-# 6. Post-build verification: the files inside the image must be OUR files,
+# 7. Post-build verification: the files inside the image must be OUR files,
 #    byte for byte. A build that "succeeded" with the wrong logo in place
 #    is a failed build.
 echo "== verifying patched files inside $IMAGE =="
@@ -122,10 +157,12 @@ COLLAGE_SHA="$(sha256sum assets/1009-collage-logo.svg | cut -d' ' -f1)"
 CSS_SHA="$(sha256sum assets/outlook-sunset.css | cut -d' ' -f1)"
 OVERLAY_SHA="$(sha256sum patches/008-tombstone-no-veto/overlay/asset.repository.js | cut -d' ' -f1)"
 CHUNK010_SHA="$(sha256sum patches/010-no-prehash-upload/overlay/DSolfkhv.js | cut -d' ' -f1)"
+MANIFEST011_SHA="$(sha256sum patches/011-pms-branding/overlay/manifest.json | cut -d' ' -f1)"
 MSYS_NO_PATHCONV=1 docker run --rm --entrypoint /bin/bash \
   -e FLOWER_SHA="$FLOWER_SHA" -e DARK_SHA="$DARK_SHA" \
   -e COLLAGE_SHA="$COLLAGE_SHA" -e CSS_SHA="$CSS_SHA" \
   -e OVERLAY_SHA="$OVERLAY_SHA" -e CHUNK010_SHA="$CHUNK010_SHA" \
+  -e MANIFEST011_SHA="$MANIFEST011_SHA" -e PMS_BUILD="$PMS_BUILD" \
   "$IMAGE" -c '
 set -eu
 check() {
@@ -152,6 +189,30 @@ if [ -e /build/www/_app/immutable/chunks/DSolfkhv.js.br ] || [ -e /build/www/_ap
   exit 1
 fi
 echo "ok: patch 010 precompressed siblings absent"
+check /build/www/manifest.json "$MANIFEST011_SHA"
+NODE011=/build/www/_app/immutable/nodes/0.CJrSd8cS.js
+if ! grep -q -F "PMS Gallery · $PMS_BUILD" "$NODE011"; then
+  echo "VERIFY FAILED: the patch 011 layout node does not read PMS Gallery · $PMS_BUILD" >&2
+  exit 1
+fi
+if ! grep -qE "[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]+" "$NODE011"; then
+  echo "VERIFY FAILED: the patch 011 layout node carries no build-stamp-shaped string" >&2
+  exit 1
+fi
+if grep -q "__PMS_BUILD__" "$NODE011"; then
+  echo "VERIFY FAILED: the patch 011 layout node still contains the unsubstituted stamp placeholder" >&2
+  exit 1
+fi
+if grep -q "Noodle Gallery" "$NODE011"; then
+  echo "VERIFY FAILED: the patch 011 layout node still says Noodle Gallery" >&2
+  exit 1
+fi
+echo "ok: $NODE011 (PMS Gallery, build stamp $PMS_BUILD)"
+if [ -e "$NODE011.br" ] || [ -e "$NODE011.gz" ] || [ -e /build/www/manifest.json.br ] || [ -e /build/www/manifest.json.gz ]; then
+  echo "VERIFY FAILED: stale precompressed copies of the patch 011 layout node or manifest are still in the image" >&2
+  exit 1
+fi
+echo "ok: patch 011 precompressed siblings absent"
 test -s /patches/apply-theme.mjs
 echo "all patched files verified inside the image"
 '

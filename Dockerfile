@@ -171,3 +171,112 @@ RUN set -eu; \
       exit 1; \
     fi; \
     echo "patch 010: no-prehash overlay in place, stale precompressed copies removed"
+
+# --- Patch 011: PMS Gallery branding + build stamp ---------------------------
+# The app is PMS Gallery now, and every build says which one it is.
+# Recon against the pinned v5.11.1 web build (see
+# patches/011-pms-branding/README.md for the full evidence):
+#   * The name in the app chrome is an IMAGE — Logo.svelte renders one
+#     of the 8 gallery-logo-*.svg files; there is no rendered text
+#     wordmark to rename (the wide slots already carry Penny's art via
+#     patch 002). The SVGs' letterforms are vector paths, not text.
+#   * The only TEXT name the client renders is the page-title suffix:
+#     the root layout (nodes/0) sets
+#         document.title = `${page} - Noodle Gallery`
+#     "Noodle Gallery" occurs exactly once in that file, and once in
+#     the whole layout. That is the overlay target.
+#   * manifest.json carries "name": "Noodle Gallery" (the PWA /
+#     installed-app name) — a static file with a stable name, so it is
+#     a cheap second overlay.
+# The overlay chunk swaps the suffix to " - PMS Gallery · " + a
+# placeholder token; the PMS_BUILD build-arg (computed by build.sh:
+# YYYY.MM.DD.N, the date plus a per-day counter from .pms-build-state)
+# is substituted into the placed chunk by the RUN below, so the tab
+# title of every page reads e.g. "Photos - PMS Gallery · 2026.12.03.1"
+# and Penny can tell at a glance which build she is looking at.
+# Building any other way than build.sh/build.bat leaves PMS_BUILD
+# empty and this section fails the build — on purpose.
+ARG PMS_BUILD=
+RUN set -eu; \
+    if [ ! -s /build/www/_app/immutable/nodes/0.CJrSd8cS.js ]; then \
+      echo "PATCH 011 FAILED: /build/www/_app/immutable/nodes/0.CJrSd8cS.js not found in the upstream image." >&2; \
+      echo "Upstream rebuilt the web client and the root layout node has a new" >&2; \
+      echo "content-hashed name. Re-locate the layout node (the one setting the" >&2; \
+      echo "page title with the ' - Noodle Gallery' suffix) and regenerate the" >&2; \
+      echo "overlay per patches/011-pms-branding/README.md." >&2; \
+      exit 1; \
+    fi; \
+    if ! grep -q -e "- Noodle Gallery" /build/www/_app/immutable/nodes/0.CJrSd8cS.js; then \
+      echo "PATCH 011 FAILED: the upstream layout node no longer carries the ' - Noodle Gallery' title suffix." >&2; \
+      echo "Upstream changed how the page title is built. Re-check the title flow" >&2; \
+      echo "against patches/011-pms-branding/README.md before regenerating the overlay." >&2; \
+      exit 1; \
+    fi; \
+    if [ ! -s /build/www/manifest.json ]; then \
+      echo "PATCH 011 FAILED: /build/www/manifest.json not found in the upstream image." >&2; \
+      exit 1; \
+    fi; \
+    if ! grep -q '"name": "Noodle Gallery"' /build/www/manifest.json; then \
+      echo "PATCH 011 FAILED: the upstream manifest.json no longer names the app 'Noodle Gallery'." >&2; \
+      echo "Upstream renamed the app or restructured the manifest. Re-check" >&2; \
+      echo "patches/011-pms-branding/README.md before regenerating the overlay." >&2; \
+      exit 1; \
+    fi; \
+    echo "patch 011: upstream layout node + manifest found, still unpatched"
+COPY patches/011-pms-branding/overlay/0.CJrSd8cS.js /build/www/_app/immutable/nodes/0.CJrSd8cS.js
+COPY patches/011-pms-branding/overlay/manifest.json /build/www/manifest.json
+# Substitute the build stamp, then guard everything. The precompressed
+# siblings of both files hold the UNPATCHED bytes, so they are removed
+# (same trap as patch 010): a static server negotiating precompressed
+# variants falls back to the plain files, which are ours.
+RUN set -eu; \
+    case "$PMS_BUILD" in \
+      [0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9].[0-9]*) ;; \
+      *) echo "PATCH 011 FAILED: the PMS_BUILD build-arg is missing or not shaped YYYY.MM.DD.N (got '$PMS_BUILD')." >&2; \
+         echo "Build via build.sh / build.bat — it computes the stamp from" >&2; \
+         echo ".pms-build-state. A bare 'docker build' cannot stamp the image." >&2; \
+         exit 1;; \
+    esac; \
+    PMS_BUILD="$PMS_BUILD" node -e 'const fs=require("fs");const p="/build/www/_app/immutable/nodes/0.CJrSd8cS.js";const stamp=process.env.PMS_BUILD;let s=fs.readFileSync(p,"utf8");const n=s.split("__PMS_BUILD__").length-1;if(n!==1){console.error("PATCH 011 FAILED: expected exactly 1 build-stamp placeholder in the placed layout node, found "+n+". The overlay in patches/011-pms-branding/overlay/ is stale or was regenerated wrong.");process.exit(1)}fs.writeFileSync(p,s.replace("__PMS_BUILD__",stamp));console.log("patch 011: build stamp "+stamp+" substituted into the layout node")'; \
+    if [ ! -s /build/www/_app/immutable/nodes/0.CJrSd8cS.js ]; then \
+      echo "PATCH 011 FAILED: /build/www/_app/immutable/nodes/0.CJrSd8cS.js missing or empty after COPY." >&2; \
+      exit 1; \
+    fi; \
+    if grep -q "__PMS_BUILD__" /build/www/_app/immutable/nodes/0.CJrSd8cS.js; then \
+      echo "PATCH 011 FAILED: the placed layout node still contains the build-stamp placeholder." >&2; \
+      exit 1; \
+    fi; \
+    if grep -q "Noodle Gallery" /build/www/_app/immutable/nodes/0.CJrSd8cS.js; then \
+      echo "PATCH 011 FAILED: the placed layout node still says 'Noodle Gallery'." >&2; \
+      echo "The overlay in patches/011-pms-branding/overlay/ is stale or was" >&2; \
+      echo "regenerated wrong. Re-check patches/011-pms-branding/README.md." >&2; \
+      exit 1; \
+    fi; \
+    if ! grep -q "PATCH 011" /build/www/_app/immutable/nodes/0.CJrSd8cS.js; then \
+      echo "PATCH 011 FAILED: the placed layout node lacks the PATCH 011 marker." >&2; \
+      exit 1; \
+    fi; \
+    if ! grep -q -F "PMS Gallery · $PMS_BUILD" /build/www/_app/immutable/nodes/0.CJrSd8cS.js; then \
+      echo "PATCH 011 FAILED: the placed layout node does not read 'PMS Gallery · $PMS_BUILD'." >&2; \
+      exit 1; \
+    fi; \
+    if [ ! -s /build/www/manifest.json ]; then \
+      echo "PATCH 011 FAILED: /build/www/manifest.json missing or empty after COPY." >&2; \
+      exit 1; \
+    fi; \
+    if ! grep -q '"name": "PMS Gallery"' /build/www/manifest.json; then \
+      echo "PATCH 011 FAILED: the placed manifest.json does not name the app 'PMS Gallery'." >&2; \
+      exit 1; \
+    fi; \
+    if grep -q "Noodle Gallery" /build/www/manifest.json; then \
+      echo "PATCH 011 FAILED: the placed manifest.json still says 'Noodle Gallery'." >&2; \
+      exit 1; \
+    fi; \
+    rm -f /build/www/_app/immutable/nodes/0.CJrSd8cS.js.br /build/www/_app/immutable/nodes/0.CJrSd8cS.js.gz \
+          /build/www/manifest.json.br /build/www/manifest.json.gz; \
+    if [ -e /build/www/_app/immutable/nodes/0.CJrSd8cS.js.br ] || [ -e /build/www/_app/immutable/nodes/0.CJrSd8cS.js.gz ] || \
+       [ -e /build/www/manifest.json.br ] || [ -e /build/www/manifest.json.gz ]; then \
+      echo "PATCH 011 FAILED: stale precompressed copies of the layout node or manifest survived." >&2; \
+      exit 1; \
+    fi; \
+    echo "patch 011: PMS Gallery branding + build stamp $PMS_BUILD in place, stale precompressed copies removed"

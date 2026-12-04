@@ -251,6 +251,83 @@ of the fork's source at that tag with `gh-fetch.py`, not guessed.
 - **Detail:** `patches/010-no-prehash-upload/README.md`;
   build record: `patches/010-no-prehash-upload/BUILD-NOTE.md`
 
+## 011 — PMS Gallery branding + build stamp (Penny, 2026-12-03)
+
+- **What:** the app carries Penny's name and its build number. Every
+  page title reads `… - PMS Gallery · YYYY.MM.DD.N` (e.g.
+  "Photos - PMS Gallery · 2026.12.03.1") — the stamp is Penny's
+  format, the date with a dot number after it — and the PWA manifest
+  names the app "PMS Gallery". Her reason: without the name and the
+  build on the thing itself, you cannot tell what you are looking at.
+- **Where the name lives** (recon against the pinned image's web
+  build, `build/www/`):
+  - The app chrome has NO text wordmark: the Logo component
+    (`chunks/BOPc2P9K.js`) only switches an `<img>` between the 8
+    `gallery-logo-*.svg` files, and the letterforms inside those
+    SVGs are vector paths, not text. The wide slots already carry
+    Penny's art via 002. Nothing stock-textual remains in the chrome.
+  - The only rendered text name is the page-title suffix: the root
+    layout node `_app/immutable/nodes/0.CJrSd8cS.js` sets
+    `document.title = `${page} - Noodle Gallery`` — "Noodle Gallery"
+    occurs exactly once in that file, and that file is the only
+    node/entry file containing it. All other hits in the web build
+    are translation strings in locale chunks and
+    `.well-known/security.txt`.
+  - `index.html` has no `<title>` element (runtime-set); its one
+    "Noodle Gallery" is the `<noscript>` fallback, never rendered.
+  - `manifest.json` (www root, stable name): `"name": "Noodle
+    Gallery"`, `"short_name": "Gallery"` — the PWA name.
+- **Touches upstream files:** two files inside the gallery-server
+  image: `/build/www/_app/immutable/nodes/0.CJrSd8cS.js` and
+  `/build/www/manifest.json`, plus the deletion of their
+  precompressed siblings (`.br` / `.gz` — they hold the unpatched
+  bytes).
+- **Delivery:** two overlays + a build-time stamp.
+  `patches/011-pms-branding/overlay/0.CJrSd8cS.js` is the lifted
+  v5.11.1 layout node with the single edit `Noodle Gallery` →
+  `PMS Gallery · __PMS_BUILD__` (plus a `PATCH 011` marker comment;
+  the token occurs exactly once). `overlay/manifest.json` is the
+  upstream manifest with `name`/`short_name` set to "PMS Gallery".
+  `build.sh` computes the stamp `YYYY.MM.DD.N` (date + per-day
+  counter persisted in `.pms-build-state` at the repo root; first
+  build of a day is `.1`, same-day rebuilds bump; `CHECK_ONLY` never
+  consumes a number) and passes it as the `PMS_BUILD` build-arg; the
+  Dockerfile validates its shape and substitutes it into the placed
+  node via `node -e`, asserting exactly one placeholder. A bare
+  `docker build` without the arg fails this section loudly — the
+  stamp only exists when build.sh computes it.
+  The Dockerfile pre-checks both targets before COPYing (node exists
+  + still carries ` - Noodle Gallery`; manifest exists + still
+  carries `"name": "Noodle Gallery"`) and post-guards the placed
+  files (placeholder gone, stamped title present, no `Noodle
+  Gallery`, marker present, manifest renamed, siblings removed).
+  `build.sh` sha256-verifies the placed manifest and grep-verifies
+  the stamped node inside the built image.
+- **Interaction with other patches:** 002 owns the logo images, 011
+  owns the text name (title + manifest) — no overlap. Themes
+  (001/012) do not touch the title. Nothing server-side changes.
+- **Brittleness: MEDIUM — version-exact for the layout node; LOW for
+  the manifest.** The node's content-hashed filename means the
+  overlay is regenerated on every upstream bump, never carried
+  forward. Regeneration procedure: pull the new gallery-server
+  image, find the root layout node under `_app/immutable/nodes/`
+  (the one setting the title with the ` - Noodle Gallery` suffix),
+  lift it, swap the suffix to ` - PMS Gallery · ` + the placeholder
+  token, prepend the `PATCH 011` marker (without spelling the token
+  out), then verify: `node --check` passes, exactly one placeholder,
+  zero `Noodle Gallery` hits, byte-compare shows the swap is the
+  only difference. Rebuild the manifest overlay from the new
+  upstream manifest's two name fields. Update the node filename in
+  the Dockerfile, `build.sh`, and this entry.
+- **Failure mode:** the Dockerfile guards stop the build with a named
+  reason — the derived image is never produced with a half-applied,
+  unstamped, or stale 011. One soft edge: a browser may hold the old
+  layout node in its HTTP cache after deploy — one hard refresh
+  (Ctrl+F5) clears it (the service worker does not precache
+  `_app/immutable`; verified under 010).
+- **Detail:** `patches/011-pms-branding/README.md`;
+  build record: `patches/011-pms-branding/BUILD-NOTE.md`
+
 ## Not patches (and why)
 
 - **Profile avatar picture** — already built into the app (open a photo
