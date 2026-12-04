@@ -41,6 +41,7 @@ required=(
   patches/001-outlook-sunset-theme/apply-theme.mjs
   patches/008-tombstone-no-veto/overlay/asset.repository.js
   patches/009-upload-never-refuses/apply-gallery-sql.mjs
+  patches/010-no-prehash-upload/overlay/DSolfkhv.js
   Dockerfile
 )
 for f in "${required[@]}"; do
@@ -120,10 +121,11 @@ DARK_SHA="$(sha256sum assets/logo-mark-dark.svg | cut -d' ' -f1)"
 COLLAGE_SHA="$(sha256sum assets/1009-collage-logo.svg | cut -d' ' -f1)"
 CSS_SHA="$(sha256sum assets/outlook-sunset.css | cut -d' ' -f1)"
 OVERLAY_SHA="$(sha256sum patches/008-tombstone-no-veto/overlay/asset.repository.js | cut -d' ' -f1)"
+CHUNK010_SHA="$(sha256sum patches/010-no-prehash-upload/overlay/DSolfkhv.js | cut -d' ' -f1)"
 MSYS_NO_PATHCONV=1 docker run --rm --entrypoint /bin/bash \
   -e FLOWER_SHA="$FLOWER_SHA" -e DARK_SHA="$DARK_SHA" \
   -e COLLAGE_SHA="$COLLAGE_SHA" -e CSS_SHA="$CSS_SHA" \
-  -e OVERLAY_SHA="$OVERLAY_SHA" \
+  -e OVERLAY_SHA="$OVERLAY_SHA" -e CHUNK010_SHA="$CHUNK010_SHA" \
   "$IMAGE" -c '
 set -eu
 check() {
@@ -144,6 +146,12 @@ check /build/www/gallery-logo-inline-light.svg "$COLLAGE_SHA"
 check /build/www/gallery-logo-inline-dark.svg "$COLLAGE_SHA"
 check /patches/outlook-sunset.css "$CSS_SHA"
 check /usr/src/app/server/dist/repositories/asset.repository.js "$OVERLAY_SHA"
+check /build/www/_app/immutable/chunks/DSolfkhv.js "$CHUNK010_SHA"
+if [ -e /build/www/_app/immutable/chunks/DSolfkhv.js.br ] || [ -e /build/www/_app/immutable/chunks/DSolfkhv.js.gz ]; then
+  echo "VERIFY FAILED: stale precompressed copies of the patch 010 uploader chunk are still in the image" >&2
+  exit 1
+fi
+echo "ok: patch 010 precompressed siblings absent"
 test -s /patches/apply-theme.mjs
 echo "all patched files verified inside the image"
 '

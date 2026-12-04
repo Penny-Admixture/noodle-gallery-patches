@@ -177,6 +177,80 @@ of the fork's source at that tag with `gh-fetch.py`, not guessed.
   SQL half is name-based and survives anything that keeps the index
   names meaningful.
 
+## 010 — No client-side pre-hash (Penny, 2026-12-03)
+
+- **What:** the web uploader no longer hashes files in the browser
+  before uploading. Upstream's upload function (the upload-manager
+  chunk, `_app/immutable/chunks/DSolfkhv.js` at v5.11.1) computed a
+  full SHA-1 of every file in a web worker and called
+  `POST /assets/bulk-upload-check` before the upload could start —
+  minutes of stall on multi-GB files, for a verdict 008+009 already
+  hardwire to "not a duplicate". The patch deletes that block; the
+  file uploads immediately. **No server change:** the fork's server
+  already computes the real SHA-1 itself while receiving the stream
+  and stores it on the asset (see below), so checksums stay real.
+- **Verified server flow** (compiled code in the pinned image,
+  `/usr/src/app/server/dist/…`):
+  - `middleware/file-upload.interceptor.js` —
+    `FileUploadInterceptor.handleFile` updates a `createHash('sha1')`
+    with every chunk while streaming `assetData` to disk and hands
+    the digest to multer's file info.
+  - `utils/asset.util.js` — `mapToUploadFile` passes `file.checksum`
+    through; `services/asset-media.service.js` — `uploadAsset` stores
+    `checksum: file.checksum, checksumAlgorithm: sha1File`.
+  - `gallery/utils/upload-guard.js` — `getUploadError` rejects only
+    when a client `x-immich-checksum` header is present AND
+    mismatches the server digest. The web upload sends no such
+    header (verified in the chunk: the FormData carries only
+    fileCreatedAt / fileModifiedAt / isFavorite / assetData /
+    optional visibility), so no rejection is possible and the server
+    digest is authoritative.
+  - `middleware/asset-upload.interceptor.js` — with no checksum
+    header, the service's `getUploadAssetIdByChecksum` returns
+    immediately and the upload proceeds.
+- **Touches upstream files:** one file inside the gallery-server
+  image: `/build/www/_app/immutable/chunks/DSolfkhv.js`, plus the
+  deletion of its precompressed siblings `DSolfkhv.js.br` /
+  `DSolfkhv.js.gz` (they hold the unpatched code; a static server
+  negotiating precompressed variants falls back to the plain `.js`).
+- **Delivery:** compiled-JS overlay, 008's mechanism with 002's
+  pre-check: the Dockerfile first verifies the upstream chunk exists
+  AND still contains the `assetBulkUploadCheckDto` call (so a renamed
+  or reworked chunk fails the build instead of leaving the real chunk
+  unpatched), then COPYs
+  `patches/010-no-prehash-upload/overlay/DSolfkhv.js` over it, then
+  guards: placed file non-empty, `PATCH 010` marker present,
+  `assetBulkUploadCheckDto` absent, `.br`/`.gz` siblings removed.
+  `build.sh` sha256-verifies the placed chunk inside the image and
+  re-checks the siblings' absence. The `hashFile` helper stays
+  defined and exported in the chunk (now uncalled by the uploader)
+  so no other chunk's import can dangle; the `hash-file` worker file
+  stays in the image, simply never spawned by the web uploader.
+- **Interaction with 008/009:** none on the server — untouched, and
+  they still govern clients that DO send checksums (CLI, mobile app;
+  the mobile app is out of this patch's reach, as always). 010 only
+  removes the web client's consumer of `bulkUploadCheck`. If 009
+  were reverted, web uploads would skip the duplicate pre-screen but
+  still be accepted and still get a real server-computed checksum.
+- **Brittleness: MEDIUM — version-exact.** The chunk filename is a
+  content hash, so the overlay must be REGENERATED on every upstream
+  bump, never carried forward. Regeneration procedure: pull the new
+  gallery-server image, find the uploader chunk (the one referencing
+  `assetBulkUploadCheckDto` and `workers/hash-file-…js`), lift it,
+  delete the pre-upload hash + bulkUploadCheck block from the upload
+  function, leave the `PATCH 010` marker comment in its place, then
+  verify: `node --check` passes, grep for `assetBulkUploadCheckDto`
+  returns zero hits, and a byte-compare against the lifted original
+  shows the swap is the only difference. Update the chunk filename in
+  the Dockerfile, `build.sh`, and this entry.
+- **Failure mode:** the Dockerfile guards stop the build with a named
+  reason — the derived image is never produced with a half-applied
+  or stale 010. One soft edge: a browser may hold the old chunk in
+  its HTTP cache after deploy — one hard refresh (Ctrl+F5) clears it
+  (the service worker does not precache `_app/immutable`; verified).
+- **Detail:** `patches/010-no-prehash-upload/README.md`;
+  build record: `patches/010-no-prehash-upload/BUILD-NOTE.md`
+
 ## Not patches (and why)
 
 - **Profile avatar picture** — already built into the app (open a photo

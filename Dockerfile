@@ -115,3 +115,59 @@ RUN set -eu; \
       exit 1; \
     fi; \
     echo "patch 008+009: tombstone no-veto + upload-never-refuses overlay in place"
+
+# --- Patch 010: no client-side pre-hash --------------------------------------
+# The web uploader hashes every file in the browser (SHA-1, hash-file
+# worker) and calls /assets/bulk-upload-check BEFORE the upload can
+# start — minutes of stall on multi-GB files, for a verdict patches
+# 008+009 already hardwired to "not a duplicate". Patch 010 removes
+# that block from the compiled uploader chunk: the file uploads
+# immediately, and the server computes the real SHA-1 itself while
+# receiving the stream (FileUploadInterceptor.handleFile) and stores
+# it on the asset. NO server change is needed — see
+# patches/010-no-prehash-upload/README.md for the verified flow.
+#
+# Like 002, the pre-check runs BEFORE the COPY: if upstream renamed
+# the chunk or reworked the uploader, the build stops here instead of
+# COPYing our file into a void and leaving the real chunk unpatched.
+RUN set -eu; \
+    if [ ! -s /build/www/_app/immutable/chunks/DSolfkhv.js ]; then \
+      echo "PATCH 010 FAILED: /build/www/_app/immutable/chunks/DSolfkhv.js not found in the upstream image." >&2; \
+      echo "Upstream rebuilt the web client and the uploader chunk has a new" >&2; \
+      echo "content-hashed name. Re-locate the uploader chunk (the one calling" >&2; \
+      echo "assetBulkUploadCheckDto) and regenerate the overlay per" >&2; \
+      echo "patches/010-no-prehash-upload/README.md." >&2; \
+      exit 1; \
+    fi; \
+    if ! grep -q "assetBulkUploadCheckDto" /build/www/_app/immutable/chunks/DSolfkhv.js; then \
+      echo "PATCH 010 FAILED: the upstream uploader chunk no longer contains the bulk-upload-check call." >&2; \
+      echo "Upstream changed the web upload flow. Re-check the flow against" >&2; \
+      echo "patches/010-no-prehash-upload/README.md before regenerating the overlay." >&2; \
+      exit 1; \
+    fi; \
+    echo "patch 010: upstream uploader chunk found, still unpatched"
+COPY patches/010-no-prehash-upload/overlay/DSolfkhv.js /build/www/_app/immutable/chunks/DSolfkhv.js
+# The chunk ships with precompressed siblings (.br/.gz). They hold the
+# UNPATCHED code, so they are removed: a static server that negotiates
+# precompressed variants falls back to the plain .js, which is ours.
+RUN set -eu; \
+    if [ ! -s /build/www/_app/immutable/chunks/DSolfkhv.js ]; then \
+      echo "PATCH 010 FAILED: /build/www/_app/immutable/chunks/DSolfkhv.js missing or empty after COPY." >&2; \
+      exit 1; \
+    fi; \
+    if grep -q "assetBulkUploadCheckDto" /build/www/_app/immutable/chunks/DSolfkhv.js; then \
+      echo "PATCH 010 FAILED: the placed DSolfkhv.js still calls bulk-upload-check." >&2; \
+      echo "The overlay in patches/010-no-prehash-upload/overlay/ is stale or was" >&2; \
+      echo "regenerated wrong. Re-check patches/010-no-prehash-upload/README.md." >&2; \
+      exit 1; \
+    fi; \
+    if ! grep -q "PATCH 010" /build/www/_app/immutable/chunks/DSolfkhv.js; then \
+      echo "PATCH 010 FAILED: the placed DSolfkhv.js lacks the PATCH 010 marker." >&2; \
+      exit 1; \
+    fi; \
+    rm -f /build/www/_app/immutable/chunks/DSolfkhv.js.br /build/www/_app/immutable/chunks/DSolfkhv.js.gz; \
+    if [ -e /build/www/_app/immutable/chunks/DSolfkhv.js.br ] || [ -e /build/www/_app/immutable/chunks/DSolfkhv.js.gz ]; then \
+      echo "PATCH 010 FAILED: stale precompressed copies of the uploader chunk survived." >&2; \
+      exit 1; \
+    fi; \
+    echo "patch 010: no-prehash overlay in place, stale precompressed copies removed"
